@@ -40,11 +40,20 @@ function Editor({ challenge, onBack }) {
   const [edges, setEdges, onEdgesChange] = useEdgesState(initial.edges);
   const [storageError, setStorageError] = useState(initial.error ?? '');
   const [modal, setModal] = useState('');
+  const [editingLabelId, setEditingLabelId] = useState(null);
   const [helpVisible, setHelpVisible] = useState(true);
   const canvasRef = useRef(null);
+  const labelInputRef = useRef(null);
   const { screenToFlowPosition } = useReactFlow();
   const selectedNode = nodes.find((node) => node.selected);
   const selectedEdge = edges.find((edge) => edge.selected);
+
+  useEffect(() => {
+    if (editingLabelId && labelInputRef.current) {
+      labelInputRef.current.focus();
+      labelInputRef.current.select();
+    }
+  }, [editingLabelId]);
 
   useEffect(() => {
     if (initial.error) return;
@@ -77,6 +86,18 @@ function Editor({ challenge, onBack }) {
     }
   }
 
+  function editNodeLabel(_event, targetNode) {
+    setNodes((current) => current.map((node) => ({ ...node, selected: node.id === targetNode.id })));
+    setEdges((current) => current.map((edge) => ({ ...edge, selected: false })));
+    setEditingLabelId(targetNode.id);
+  }
+
+  function editEdgeLabel(_event, targetEdge) {
+    setEdges((current) => current.map((edge) => ({ ...edge, selected: edge.id === targetEdge.id })));
+    setNodes((current) => current.map((node) => ({ ...node, selected: false })));
+    setEditingLabelId(targetEdge.id);
+  }
+
   return <div className="flex h-screen flex-col overflow-hidden">
     <header className="flex h-[68px] shrink-0 items-center justify-between gap-3 border-b border-[#e8ebe4] bg-white px-[25px] max-[600px]:gap-1 max-[600px]:px-[10px]">
       <div className="flex min-w-0 items-center gap-4 max-[600px]:gap-1"><button className={iconButtonClass} onClick={onBack} aria-label="Voltar aos desafios"><ArrowLeft size={18} /></button><Logo editor /><span className="mx-1 h-[26px] w-px bg-[#e8ebe5] max-[850px]:hidden" /><div className="flex items-center gap-[9px] overflow-hidden whitespace-nowrap text-[10px] tracking-[.8px] text-[#a2aba0] max-[850px]:hidden"><span>DESAFIOS</span><ChevronRight size={14} /><strong className="overflow-hidden text-ellipsis text-[12px] tracking-normal text-[#4b594b]">{challenge.title}</strong></div></div>
@@ -95,7 +116,7 @@ function Editor({ challenge, onBack }) {
         {(selectedNode || selectedEdge) && <div className="mx-[22px] mt-[22px] border-t border-[#edf0ea] pt-[19px] max-[600px]:mx-[5px] max-[600px]:mt-3 max-[600px]:pt-[10px]">
           <div className={labelClass}>PROPRIEDADES</div>
           <label className="mb-[7px] block text-[11px] font-bold text-[#71806e] max-[600px]:text-[9px]" htmlFor="element-label">{selectedNode ? 'Nome do componente' : 'Nome da conexão'}</label>
-          <input className="w-full rounded-[6px] border border-[#dfe6dc] bg-white p-[9px] text-[#344335] max-[600px]:p-[5px] max-[600px]:text-[10px]" id="element-label" value={selectedNode ? selectedNode.data.label : (selectedEdge.label ?? '')} onChange={(event) => {
+          <input ref={labelInputRef} onBlur={() => setEditingLabelId(null)} className="w-full rounded-[6px] border border-[#dfe6dc] bg-white p-[9px] text-[#344335] max-[600px]:p-[5px] max-[600px]:text-[10px]" id="element-label" value={selectedNode ? selectedNode.data.label : (selectedEdge.label ?? '')} onChange={(event) => {
             const value = event.target.value;
             if (selectedNode) setNodes((current) => current.map((node) => node.id === selectedNode.id ? { ...node, data: { ...node.data, label: value } } : node));
             else setEdges((current) => current.map((edge) => edge.id === selectedEdge.id ? { ...edge, label: value } : edge));
@@ -105,14 +126,14 @@ function Editor({ challenge, onBack }) {
         <div className="mx-[14px] mt-auto mb-4 flex gap-[10px] rounded-lg bg-[#f6f8f2] p-[13px] max-[600px]:hidden"><span className="text-[#8eaa6b]"><Sparkles size={17} /></span><div><strong className="text-[11px]">Uma ideia de cada vez.</strong><p className="mt-[5px] text-[10px] leading-[1.6] text-[#9aa398]">Não existe um único jeito certo de começar.</p></div></div>
       </aside>
       <main className="workspace relative min-w-0 flex-1 bg-[#f8faf6]" ref={canvasRef}>
-        <ReactFlow nodes={nodes} edges={edges} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={onConnect} nodeTypes={nodeTypes} defaultEdgeOptions={defaultEdgeOptions} deleteKeyCode={['Backspace', 'Delete']} fitView fitViewOptions={{ maxZoom: 1 }} minZoom={0.25} maxZoom={2}>
+        <ReactFlow nodes={nodes} edges={edges} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={onConnect} onNodeDoubleClick={editNodeLabel} onEdgeDoubleClick={editEdgeLabel} nodeTypes={nodeTypes} defaultEdgeOptions={defaultEdgeOptions} deleteKeyCode={['Backspace', 'Delete']} fitView fitViewOptions={{ maxZoom: 1 }} minZoom={0.25} maxZoom={2}>
           <Background variant={BackgroundVariant.Dots} gap={22} size={1} color="#d4d8cf" />
           <Controls showInteractive={false} />
         </ReactFlow>
         <div className="pointer-events-none absolute top-[31px] left-[34px] max-[850px]:left-6 max-[600px]:top-[22px] max-[600px]:left-[18px]"><div className={`${eyebrowClass} flex items-center gap-[7px] text-[9px]`}><span className="inline-block size-[7px] shrink-0 rounded-full bg-[#a3c66b]" /> SEU ESPAÇO DE CRIAÇÃO</div><h1 className="mt-[10px] font-display text-[28px] font-normal max-[600px]:text-[22px]">{challenge.title}</h1><p className="mt-[6px] text-[12px] text-[#9aa59a] max-[600px]:hidden">Desenhe, conecte e dê forma à sua solução.</p></div>
         {nodes.length === 0 && <div className="pointer-events-none absolute top-[47%] left-1/2 w-[85%] -translate-x-1/2 -translate-y-1/2 text-center"><span className="m-auto grid size-[54px] place-items-center rounded-[15px] border border-[#e5ebdf] bg-white text-[#a3ba8e] shadow-[0_6px_20px_#475b390a]"><Blocks size={25} /></span><h2 className="mt-[18px] mb-2 font-display text-[21px] font-normal text-[#667663] max-[600px]:text-[18px]">Seu próximo sistema começa aqui.</h2><p className="text-[12px] text-[#a5aea2]">Adicione um componente ao lado para começar a desenhar.</p><span className="mt-5 inline-flex items-center gap-2 text-[9px] font-bold tracking-[1px] text-[#9ba98f]"><ArrowDownLeft size={16} /> ESCOLHA UM BLOCO NA BIBLIOTECA</span></div>}
         {storageError && <div className="absolute top-[125px] right-[30px] left-[30px] rounded-lg border border-[#ebc7bb] bg-[#fff4ef] p-3 text-[12px] text-[#a04c3d]" role="alert">{storageError}</div>}
-        {helpVisible && <div className="absolute right-[25px] bottom-[25px] flex w-[290px] items-start gap-[10px] rounded-[9px] border border-[#e8ede3] bg-white p-[13px] text-[#9ab17d] shadow-[0_5px_20px_#4153360c] max-[600px]:right-[10px] max-[600px]:bottom-[55px] max-[600px]:w-[210px]"><CircleHelp size={17} /><div className="flex flex-col gap-[5px]"><strong className="text-[11px] text-[#61705d]">Dica rápida</strong><span className="text-[10px] leading-[1.5] text-[#98a294]">Conecte os pontos nas laterais dos blocos. Selecione um item para editar.</span></div><button className="border-0 bg-transparent p-0 text-[#abb4a7]" onClick={() => setHelpVisible(false)} aria-label="Dispensar dica"><X size={15} /></button></div>}
+        {helpVisible && <div className="absolute right-[25px] bottom-[25px] flex w-[290px] items-start gap-[10px] rounded-[9px] border border-[#e8ede3] bg-white p-[13px] text-[#9ab17d] shadow-[0_5px_20px_#4153360c] max-[600px]:right-[10px] max-[600px]:bottom-[55px] max-[600px]:w-[210px]"><CircleHelp size={17} /><div className="flex flex-col gap-[5px]"><strong className="text-[11px] text-[#61705d]">Dica rápida</strong><span className="text-[10px] leading-[1.5] text-[#98a294]">Conecte os pontos nas laterais. Dê duplo clique para editar; selecione e pressione Delete para excluir.</span></div><button className="border-0 bg-transparent p-0 text-[#abb4a7]" onClick={() => setHelpVisible(false)} aria-label="Dispensar dica"><X size={15} /></button></div>}
         <div className="absolute bottom-7 left-1/2 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap text-[9px] font-bold tracking-[1.35px] text-[#a4aea0] max-[600px]:bottom-[15px] max-[600px]:text-[8px]"><MousePointer2 size={14} /> {nodes.length} {nodes.length === 1 ? 'COMPONENTE' : 'COMPONENTES'} <span className="size-[3px] rounded-full bg-[#c1cabd]" /> {edges.length} {edges.length === 1 ? 'CONEXÃO' : 'CONEXÕES'}</div>
       </main>
     </div>
