@@ -15,6 +15,8 @@ O Vite abre a aplicação no navegador e informa o endereço no terminal. Use `n
 
 A interface usa Tailwind CSS; os estilos específicos do React Flow e do Markdown ficam em `src/styles.css`.
 
+Execute `npm run lint` para verificar o código com ESLint.
+
 ## Desafios e editor
 
 - Adicione arquivos `.md` à pasta `challenges/`. O primeiro título de nível 1 é usado como título do desafio.
