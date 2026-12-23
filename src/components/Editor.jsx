@@ -67,14 +67,36 @@ function Editor({ challenge, onBack }) {
 
   const onConnect = useCallback((connection) => setEdges((current) => addEdge(connection, current)), [setEdges]);
 
-  function addNode(item) {
-    const bounds = canvasRef.current.getBoundingClientRect();
-    const count = nodes.length;
-    const center = screenToFlowPosition({ x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 });
-    const position = { x: center.x - 80 + [0, 200, -200][count % 3], y: center.y - 30 + Math.floor(count / 3) * 100 };
+  function addNode(item, dropPosition) {
+    let position = dropPosition && { x: dropPosition.x - 80, y: dropPosition.y - 30 };
+    if (!position) {
+      const bounds = canvasRef.current.getBoundingClientRect();
+      const count = nodes.length;
+      const center = screenToFlowPosition({ x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 });
+      position = { x: center.x - 80 + [0, 200, -200][count % 3], y: center.y - 30 + Math.floor(count / 3) * 100 };
+    }
     const id = globalThis.crypto.randomUUID();
     setNodes((current) => [...current.map((node) => ({ ...node, selected: false })), { id, type: 'design', position, data: { label: item.label, kind: item.kind }, selected: true }]);
     setEdges((current) => current.map((edge) => ({ ...edge, selected: false })));
+  }
+
+  function handleDragStart(event, item) {
+    event.dataTransfer.setData('application/system-design-component', item.kind);
+    event.dataTransfer.effectAllowed = 'copy';
+  }
+
+  function handleDragOver(event) {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+  }
+
+  function handleDrop(event) {
+    event.preventDefault();
+    const kind = event.dataTransfer.getData('application/system-design-component');
+    const item = components.find((component) => component.kind === kind);
+    if (!item) return;
+    const dropPosition = screenToFlowPosition({ x: event.clientX, y: event.clientY });
+    addNode(item, dropPosition);
   }
 
   function deleteSelected() {
@@ -105,11 +127,11 @@ function Editor({ challenge, onBack }) {
     </header>
     <div className="flex min-h-0 flex-1">
       <aside className="flex w-[270px] shrink-0 flex-col overflow-y-auto border-r border-[#e7ebe3] bg-white max-[850px]:w-[230px] max-[600px]:w-[72px]">
-        <div className="px-[22px] pt-[30px] pb-6 max-[850px]:pt-[22px] max-[600px]:px-2 max-[600px]:py-5"><div className={`${eyebrowClass} max-[600px]:hidden`}>BIBLIOTECA</div><h2 className="my-2 font-display text-[25px] font-normal max-[600px]:text-center max-[600px]:font-sans max-[600px]:text-[9px] max-[600px]:font-bold">Componentes</h2><p className="text-[12px] leading-[1.6] text-[#9aa398] max-[600px]:hidden">Adicione blocos para construir sua solução.</p></div>
+        <div className="px-[22px] pt-[30px] pb-6 max-[850px]:pt-[22px] max-[600px]:px-2 max-[600px]:py-5"><div className={`${eyebrowClass} max-[600px]:hidden`}>BIBLIOTECA</div><h2 className="my-2 font-display text-[25px] font-normal max-[600px]:text-center max-[600px]:font-sans max-[600px]:text-[9px] max-[600px]:font-bold">Componentes</h2><p className="text-[12px] leading-[1.6] text-[#9aa398] max-[600px]:hidden">Clique ou arraste blocos para construir sua solução.</p></div>
         <div className={`${labelClass} px-[22px]`}>BLOCOS DISPONÍVEIS <span className="text-[#bac2b6]">{String(components.length).padStart(2, '0')}</span></div>
         <div className="px-3 max-[600px]:px-[7px]">{components.map((item) => {
           const Icon = item.icon;
-          return <button className="flex w-full items-center gap-[11px] rounded-lg border-0 bg-transparent px-[10px] py-[9px] text-left text-[#425042] hover:bg-[#f5f8f1] max-[600px]:justify-center max-[600px]:p-2" key={item.kind} onClick={() => addNode(item)} aria-label={item.label}>
+          return <button className="flex w-full items-center gap-[11px] rounded-lg border-0 bg-transparent px-[10px] py-[9px] text-left text-[#425042] hover:bg-[#f5f8f1] max-[600px]:justify-center max-[600px]:p-2" key={item.kind} onClick={() => addNode(item)} onDragStart={(event) => handleDragStart(event, item)} draggable aria-label={item.label}>
             <span className={`grid size-[38px] shrink-0 place-items-center rounded-[9px] ${componentColors[item.kind]}`}><Icon size={18} /></span><span className="flex min-w-0 flex-col gap-1 max-[600px]:hidden"><strong className="text-[12px]">{item.label}</strong><small className="text-[10px] text-[#a0a99d]">{item.detail}</small></span><Plus size={16} className="ml-auto text-[#b1beab] max-[600px]:hidden" />
           </button>;
         })}</div>
@@ -125,7 +147,7 @@ function Editor({ challenge, onBack }) {
         </div>}
         <div className="mx-[14px] mt-auto mb-4 flex gap-[10px] rounded-lg bg-[#f6f8f2] p-[13px] max-[600px]:hidden"><span className="text-[#8eaa6b]"><Sparkles size={17} /></span><div><strong className="text-[11px]">Uma ideia de cada vez.</strong><p className="mt-[5px] text-[10px] leading-[1.6] text-[#9aa398]">Não existe um único jeito certo de começar.</p></div></div>
       </aside>
-      <main className="workspace relative min-w-0 flex-1 bg-[#f8faf6]" ref={canvasRef}>
+      <main className="workspace relative min-w-0 flex-1 bg-[#f8faf6]" ref={canvasRef} onDragOver={handleDragOver} onDrop={handleDrop}>
         <ReactFlow nodes={nodes} edges={edges} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={onConnect} onNodeDoubleClick={editNodeLabel} onEdgeDoubleClick={editEdgeLabel} nodeTypes={nodeTypes} defaultEdgeOptions={defaultEdgeOptions} deleteKeyCode={['Backspace', 'Delete']} fitView fitViewOptions={{ maxZoom: 1 }} minZoom={0.25} maxZoom={2}>
           <Background variant={BackgroundVariant.Dots} gap={22} size={1} color="#d4d8cf" />
           <Controls showInteractive={false} />
