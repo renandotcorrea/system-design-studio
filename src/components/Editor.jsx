@@ -9,6 +9,7 @@ import {
 } from '@xyflow/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import DesignNode from './DesignNode.jsx';
+import { getPropertyFields, withDefaultProperties } from './componentProperties.js';
 import { Dialog, Logo } from './Brand.jsx';
 import MermaidDialog from './MermaidDialog.jsx';
 import {
@@ -28,10 +29,22 @@ function readSaved(id) {
       saved.edges.some((edge) => !edge.id || !edge.source || !edge.target)) {
       throw new Error('Dados salvos em formato inválido.');
     }
-    return saved;
+    return { ...saved, nodes: saved.nodes.map((node) => ({ ...node, data: withDefaultProperties(node.data) })) };
   } catch (error) {
     return { nodes: [], edges: [], error: `Não foi possível carregar o desenho salvo. O salvamento automático está desativado: ${error.message}` };
   }
+}
+
+function PositiveIntegerInput({ value, onChange, className, id }) {
+  const [draft, setDraft] = useState(String(value));
+  const valid = /^\d+$/.test(draft) && Number.isSafeInteger(Number(draft)) && Number(draft) >= 1;
+
+  return <><input id={id} className={className} type="number" min="1" step="1" value={draft} aria-invalid={!valid} aria-describedby={!valid ? `${id}-error` : undefined} onChange={(event) => {
+    const next = event.target.value;
+    setDraft(next);
+    if (/^\d+$/.test(next) && Number.isSafeInteger(Number(next)) && Number(next) >= 1) onChange(Number(next));
+  }} onBlur={() => setDraft(String(value))} />
+  {!valid && <span id={`${id}-error`} role="alert" className="mt-1 block text-[11px] text-[#aa7066]">Informe um número inteiro maior que zero.</span>}</>;
 }
 
 function Editor({ challenge, onBack }) {
@@ -76,7 +89,7 @@ function Editor({ challenge, onBack }) {
       position = { x: center.x - 80 + [0, 200, -200][count % 3], y: center.y - 30 + Math.floor(count / 3) * 100 };
     }
     const id = globalThis.crypto.randomUUID();
-    setNodes((current) => [...current.map((node) => ({ ...node, selected: false })), { id, type: 'design', position, data: { label: item.label, kind: item.kind }, selected: true }]);
+    setNodes((current) => [...current.map((node) => ({ ...node, selected: false })), { id, type: 'design', position, data: withDefaultProperties({ label: item.label, kind: item.kind }), selected: true }]);
     setEdges((current) => current.map((edge) => ({ ...edge, selected: false })));
   }
 
@@ -135,15 +148,29 @@ function Editor({ challenge, onBack }) {
             <span className={`grid size-[38px] shrink-0 place-items-center rounded-[9px] ${componentColors[item.kind]}`}><Icon size={18} /></span><span className="flex min-w-0 flex-col gap-1 max-[600px]:hidden"><strong className="text-[12px]">{item.label}</strong><small className="text-[10px] text-[#a0a99d]">{item.detail}</small></span><Plus size={16} className="ml-auto text-[#b1beab] max-[600px]:hidden" />
           </button>;
         })}</div>
-        {(selectedNode || selectedEdge) && <div className="mx-[22px] mt-[22px] border-t border-[#edf0ea] pt-[19px] max-[600px]:mx-[5px] max-[600px]:mt-3 max-[600px]:pt-[10px]">
-          <div className={labelClass}>PROPRIEDADES</div>
-          <label className="mb-[7px] block text-[11px] font-bold text-[#71806e] max-[600px]:text-[9px]" htmlFor="element-label">{selectedNode ? 'Nome do componente' : 'Nome da conexão'}</label>
-          <input ref={labelInputRef} onBlur={() => setEditingLabelId(null)} className="w-full rounded-[6px] border border-[#dfe6dc] bg-white p-[9px] text-[#344335] max-[600px]:p-[5px] max-[600px]:text-[10px]" id="element-label" value={selectedNode ? selectedNode.data.label : (selectedEdge.label ?? '')} onChange={(event) => {
+        {(selectedNode || selectedEdge) && <div className="mx-[22px] mt-[22px] border-t border-[#edf0ea] pt-[19px] max-[600px]:fixed max-[600px]:right-3 max-[600px]:bottom-[85px] max-[600px]:z-10 max-[600px]:m-0 max-[600px]:max-h-[50vh] max-[600px]:w-[220px] max-[600px]:overflow-y-auto max-[600px]:rounded-lg max-[600px]:border max-[600px]:bg-white max-[600px]:p-3 max-[600px]:shadow-lg">
+          <div className="mb-3 flex justify-between text-[9px] font-bold tracking-[1.35px] text-[#a1aa9e]">PROPRIEDADES</div>
+          <label className="mb-[7px] block text-[11px] font-bold text-[#71806e]" htmlFor="element-label">{selectedNode ? 'Nome do componente' : 'Nome da conexão'}</label>
+          <input ref={labelInputRef} onBlur={() => setEditingLabelId(null)} className="w-full rounded-[6px] border border-[#dfe6dc] bg-white p-[9px] text-[#344335]" id="element-label" value={selectedNode ? selectedNode.data.label : (selectedEdge.label ?? '')} onChange={(event) => {
             const value = event.target.value;
             if (selectedNode) setNodes((current) => current.map((node) => node.id === selectedNode.id ? { ...node, data: { ...node.data, label: value } } : node));
             else setEdges((current) => current.map((edge) => edge.id === selectedEdge.id ? { ...edge, label: value } : edge));
           }} />
-          <button className="mt-3 flex items-center gap-[7px] border-0 bg-transparent p-0 text-[11px] font-bold text-[#aa7066] max-[600px]:text-[0px]" onClick={deleteSelected}><Trash2 size={15} /> Excluir selecionado</button>
+          {selectedNode && getPropertyFields(selectedNode.data.kind).map((field) => {
+            const value = selectedNode.data.properties[field.key];
+            const update = (next) => setNodes((current) => current.map((node) => node.id === selectedNode.id
+              ? { ...node, data: { ...node.data, properties: { ...node.data.properties, [field.key]: next } } }
+              : node));
+            const className = 'w-full rounded-[6px] border border-[#dfe6dc] bg-white p-[9px] text-[12px] text-[#344335]';
+            const id = `property-${field.key}`;
+            return <div className="mt-3" key={field.key}>
+              <label className="mb-[7px] block text-[11px] font-bold text-[#71806e]" htmlFor={id}>{field.label}</label>
+              {field.type === 'number'
+                ? <PositiveIntegerInput key={selectedNode.id} id={id} className={className} value={value} onChange={update} />
+                : <select id={id} className={className} value={value} onChange={(event) => update(event.target.value)}>{field.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>}
+            </div>;
+          })}
+          <button className="mt-3 flex items-center gap-[7px] border-0 bg-transparent p-0 text-[11px] font-bold text-[#aa7066]" onClick={deleteSelected}><Trash2 size={15} /> Excluir selecionado</button>
         </div>}
         <div className="mx-[14px] mt-auto mb-4 flex gap-[10px] rounded-lg bg-[#f6f8f2] p-[13px] max-[600px]:hidden"><span className="text-[#8eaa6b]"><Sparkles size={17} /></span><div><strong className="text-[11px]">Uma ideia de cada vez.</strong><p className="mt-[5px] text-[10px] leading-[1.6] text-[#9aa398]">Não existe um único jeito certo de começar.</p></div></div>
       </aside>
