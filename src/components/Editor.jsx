@@ -1,6 +1,6 @@
 import ReactMarkdown from 'react-markdown';
 import {
-  ArrowDownLeft, ArrowLeft, ArrowRight, ArrowUpRight, Blocks, BookOpen, ChevronRight,
+  Activity, ArrowDownLeft, ArrowLeft, ArrowRight, ArrowUpRight, Blocks, BookOpen, ChevronRight,
   CircleHelp, Code2, MousePointer2, Plus, Sparkles, Trash2, X,
 } from 'lucide-react';
 import {
@@ -9,7 +9,8 @@ import {
 } from '@xyflow/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import DesignNode from './DesignNode.jsx';
-import { getPropertyFields, withDefaultProperties } from './componentProperties.js';
+import CapacityDialog from './CapacityDialog.jsx';
+import { getPropertyFields, isValidPropertyNumber, withDefaultProperties } from './componentProperties.js';
 import { Dialog, Logo } from './Brand.jsx';
 import MermaidDialog from './MermaidDialog.jsx';
 import {
@@ -26,7 +27,8 @@ function readSaved(id) {
     const saved = JSON.parse(raw);
     if (!Array.isArray(saved.nodes) || !Array.isArray(saved.edges) ||
       saved.nodes.some((node) => !node.id || !node.position || !node.data || typeof node.data.label !== 'string') ||
-      saved.edges.some((edge) => !edge.id || !edge.source || !edge.target)) {
+      saved.edges.some((edge) => !edge.id || !edge.source || !edge.target) ||
+      (saved.capacityTrafficRps != null && (typeof saved.capacityTrafficRps !== 'number' || !Number.isFinite(saved.capacityTrafficRps) || saved.capacityTrafficRps < 0))) {
       throw new Error('Dados salvos em formato inválido.');
     }
     return { ...saved, nodes: saved.nodes.map((node) => ({ ...node, data: withDefaultProperties(node.data) })) };
@@ -35,22 +37,26 @@ function readSaved(id) {
   }
 }
 
-function PositiveIntegerInput({ value, onChange, className, id }) {
+function PropertyNumberInput({ value, onChange, className, id, field }) {
   const [draft, setDraft] = useState(String(value));
-  const valid = /^\d+$/.test(draft) && Number.isSafeInteger(Number(draft)) && Number(draft) >= 1;
+  const valid = isValidPropertyNumber(draft, field);
+  const description = field.max === undefined
+    ? `Informe um número ${field.step === 'any' ? '' : 'inteiro '}maior ou igual a ${field.min ?? 1}.`
+    : `Informe um número entre ${field.min ?? 1} e ${field.max}.`;
 
-  return <><input id={id} className={className} type="number" min="1" step="1" value={draft} aria-invalid={!valid} aria-describedby={!valid ? `${id}-error` : undefined} onChange={(event) => {
+  return <><input id={id} className={className} type="number" min={field.min ?? 1} max={field.max} step={field.step ?? 1} value={draft} aria-invalid={!valid} aria-describedby={!valid ? `${id}-error` : undefined} onChange={(event) => {
     const next = event.target.value;
     setDraft(next);
-    if (/^\d+$/.test(next) && Number.isSafeInteger(Number(next)) && Number(next) >= 1) onChange(Number(next));
+    if (isValidPropertyNumber(next, field)) onChange(Number(next));
   }} onBlur={() => setDraft(String(value))} />
-  {!valid && <span id={`${id}-error`} role="alert" className="mt-1 block text-[11px] text-[#aa7066]">Informe um número inteiro maior que zero.</span>}</>;
+  {!valid && <span id={`${id}-error`} role="alert" className="mt-1 block text-[11px] text-[#aa7066]">{description}</span>}</>;
 }
 
 function Editor({ challenge, onBack }) {
   const [initial] = useState(() => readSaved(challenge.id));
   const [nodes, setNodes, onNodesChange] = useNodesState(initial.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initial.edges);
+  const [capacityTrafficRps, setCapacityTrafficRps] = useState(initial.capacityTrafficRps ?? null);
   const [storageError, setStorageError] = useState(initial.error ?? '');
   const [modal, setModal] = useState('');
   const [editingLabelId, setEditingLabelId] = useState(null);
@@ -71,12 +77,12 @@ function Editor({ challenge, onBack }) {
   useEffect(() => {
     if (initial.error) return;
     try {
-      localStorage.setItem(`system-design-studio:${challenge.id}`, JSON.stringify({ nodes, edges }));
+      localStorage.setItem(`system-design-studio:${challenge.id}`, JSON.stringify({ nodes, edges, capacityTrafficRps }));
       setStorageError('');
     } catch (error) {
       setStorageError(`Não foi possível salvar o desenho no navegador: ${error.message}`);
     }
-  }, [nodes, edges, challenge.id, initial.error]);
+  }, [nodes, edges, capacityTrafficRps, challenge.id, initial.error]);
 
   const onConnect = useCallback((connection) => setEdges((current) => addEdge(connection, current)), [setEdges]);
 
@@ -136,7 +142,7 @@ function Editor({ challenge, onBack }) {
   return <div className="flex h-screen flex-col overflow-hidden">
     <header className="flex h-[68px] shrink-0 items-center justify-between gap-3 border-b border-[#e8ebe4] bg-white px-[25px] max-[600px]:gap-1 max-[600px]:px-[10px]">
       <div className="flex min-w-0 items-center gap-4 max-[600px]:gap-1"><button className={iconButtonClass} onClick={onBack} aria-label="Voltar aos desafios"><ArrowLeft size={18} /></button><Logo editor /><span className="mx-1 h-[26px] w-px bg-[#e8ebe5] max-[850px]:hidden" /><div className="flex items-center gap-[9px] overflow-hidden whitespace-nowrap text-[10px] tracking-[.8px] text-[#a2aba0] max-[850px]:hidden"><span>DESAFIOS</span><ChevronRight size={14} /><strong className="overflow-hidden text-ellipsis text-[12px] tracking-normal text-[#4b594b]">{challenge.title}</strong></div></div>
-      <div className="flex shrink-0 items-center gap-[10px] max-[600px]:gap-[5px]"><button className={`${secondaryButtonClass} max-[600px]:p-[9px]`} onClick={() => setModal('challenge')} aria-label="Ver desafio"><BookOpen size={16} /> <span className="max-[600px]:hidden">Ver desafio</span></button><button className={`${darkButtonClass} max-[600px]:p-[9px]`} onClick={() => setModal('mermaid')}><Code2 size={16} /> <span>Exportar Mermaid</span><ArrowUpRight size={15} className="max-[600px]:hidden" /></button></div>
+      <div className="flex shrink-0 items-center gap-[10px] max-[600px]:gap-[5px]"><button className={`${secondaryButtonClass} max-[600px]:p-[9px]`} onClick={() => setModal('challenge')} aria-label="Ver desafio"><BookOpen size={16} /> <span className="max-[600px]:hidden">Ver desafio</span></button><button className={`${secondaryButtonClass} max-[600px]:p-[9px]`} onClick={() => setModal('capacity')} aria-label="Estimar capacidade"><Activity size={16} /> <span className="max-[600px]:hidden">Estimar capacidade</span></button><button className={`${darkButtonClass} max-[600px]:p-[9px]`} onClick={() => setModal('mermaid')}><Code2 size={16} /> <span>Exportar Mermaid</span><ArrowUpRight size={15} className="max-[600px]:hidden" /></button></div>
     </header>
     <div className="flex min-h-0 flex-1">
       <aside className="flex w-[270px] shrink-0 flex-col overflow-y-auto border-r border-[#e7ebe3] bg-white max-[850px]:w-[230px] max-[600px]:w-[72px]">
@@ -159,14 +165,14 @@ function Editor({ challenge, onBack }) {
           {selectedNode && getPropertyFields(selectedNode.data.kind).map((field) => {
             const value = selectedNode.data.properties[field.key];
             const update = (next) => setNodes((current) => current.map((node) => node.id === selectedNode.id
-              ? { ...node, data: { ...node.data, properties: { ...node.data.properties, [field.key]: next } } }
+              ? { ...node, data: { ...node.data, properties: { ...node.data.properties, [field.key]: next }, sources: { ...node.data.sources, [field.key]: 'user' } } }
               : node));
             const className = 'w-full rounded-[6px] border border-[#dfe6dc] bg-white p-[9px] text-[12px] text-[#344335]';
             const id = `property-${field.key}`;
             return <div className="mt-3" key={field.key}>
               <label className="mb-[7px] block text-[11px] font-bold text-[#71806e]" htmlFor={id}>{field.label}</label>
               {field.type === 'number'
-                ? <PositiveIntegerInput key={selectedNode.id} id={id} className={className} value={value} onChange={update} />
+                ? <PropertyNumberInput key={selectedNode.id} id={id} className={className} value={value} field={field} onChange={update} />
                 : <select id={id} className={className} value={value} onChange={(event) => update(event.target.value)}>{field.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>}
             </div>;
           })}
@@ -187,6 +193,7 @@ function Editor({ challenge, onBack }) {
       </main>
     </div>
     {modal === 'challenge' && <Dialog eyebrow="LEITURA" title="Enunciado do desafio" onClose={() => setModal('')}><div className="markdown mt-[15px] text-[14px] leading-[1.8] text-[#788578]"><ReactMarkdown>{challenge.content}</ReactMarkdown></div><div className="mt-6 flex justify-end gap-[9px] border-t border-[#edf0eb] pt-[18px]"><button className={darkButtonClass} onClick={() => setModal('')}>Continuar desenhando <ArrowRight size={16} /></button></div></Dialog>}
+    {modal === 'capacity' && <CapacityDialog nodes={nodes} edges={edges} trafficRps={capacityTrafficRps} onTrafficChange={setCapacityTrafficRps} onClose={() => setModal('')} />}
     {modal === 'mermaid' && <MermaidDialog nodes={nodes} edges={edges} onClose={() => setModal('')} />}
   </div>;
 }
