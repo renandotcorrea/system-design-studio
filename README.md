@@ -13,6 +13,8 @@ npm run dev
 
 O Vite abre a aplicação no navegador e informa o endereço no terminal. Use `npm run build` para gerar a versão de produção e `npm test` para executar os testes.
 
+A interface usa Tailwind CSS; os estilos específicos do React Flow e do Markdown ficam em `src/styles.css`.
+
 ## Desafios e editor
 
 - Adicione arquivos `.md` à pasta `challenges/`. O primeiro título de nível 1 é usado como título do desafio.
